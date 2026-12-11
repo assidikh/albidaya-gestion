@@ -21,10 +21,17 @@ const defaut=()=>({cours:[],groupes:[],apprenants:[],prospects:[],compteurs:{},d
  {id:'m4',nom:'Intéressé (arabe)',texte:"السلام عليكم {nom}، إنت سألت من دروس الفرنسي في البداية. دايـر تسجل؟ لو عندك سؤال، أنا قاعد."},
  {id:'m5',nom:'Solde à payer (arabe)',texte:"السلام عليكم {nom}، للتذكير: باقي عليك {solde} لدورة « {cours} ». شكرا."},
  {id:'m6',nom:'Rappel de séance (arabe)',texte:"السلام عليكم {nom}، للتذكير بالحصة المباشرة: {seances} {lien}"}]});
-let db=defaut();
+let db=defaut(),migres=0;
 try{const s=localStorage.getItem(CLE);if(s)db=normaliser(JSON.parse(s))}catch(e){setTimeout(()=>toast('Lecture des données impossible'),500)}
+if(migres){sauver();setTimeout(()=>toast(`${migres} intéressé(s) déplacé(s) dans Prospects`),600)}
 function normaliser(x){const d=defaut(),r={...d,...x,reglages:{...d.reglages,...x.reglages}};
  if(!Array.isArray(r.prospects))r.prospects=[];
+ // Les « Intéressés » (sans paiement ni reçu) enregistrés comme apprenants deviennent des prospects
+ r.apprenants=(r.apprenants||[]).filter(a=>{
+   if(a.statut!=='contact'||a.paiements?.length||a.recus?.length)return true;
+   r.prospects.push({id:a.id,nom:a.nom,whatsapp:a.whatsapp||'',source:'Autre',date:a.inscription||auj(),statut:'nouveau',relance:auj(),
+     notes:[a.ville&&'Ville : '+a.ville,a.email&&'Email : '+a.email,a.notes].filter(Boolean).join(' · '),nbRelances:0,historique:[],apprenantId:''});
+   migres++;return false});
  const ids=new Set(r.messages.map(m=>m.id));d.messages.filter(m=>m.id.startsWith('p')&&!ids.has(m.id)).reverse().forEach(m=>r.messages.unshift(m));
  return r}
 function sauver(){try{localStorage.setItem(CLE,JSON.stringify(db));return true}catch(e){alert('Enregistrement impossible : mémoire pleine ou navigation privée.');return false}}
@@ -32,7 +39,7 @@ function sauver(){try{localStorage.setItem(CLE,JSON.stringify(db));return true}c
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const auj=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function auj(){const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
 function dateFr(s){return s?s.split('-').reverse().join('/'):''}
 function argent(n){return Math.round(n||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' FCFA'}
 const cours=id=>db.cours.find(c=>c.id===id);
@@ -79,7 +86,7 @@ accueil(){
   <div class="duo"><a class="btn o" href="#prospect-form">+ Prospect</a><a class="btn" href="#apprenant-form">+ Apprenant</a></div>
   <div class="stats">
   <div class="stat"><strong>${n('inscrit')+n('encours')}</strong><span>Inscrits et en cours</span></div>
-  <div class="stat"><strong>${n('contact')}</strong><span>Intéressés à relancer</span></div>
+  <a class="stat" href="#prospects/actifs" style="text-decoration:none"><strong>${db.prospects.filter(pActif).length}</strong><span>Prospects en cours ›</span></a>
   <div class="stat"><strong>${argent(tous.reduce((s,p)=>s+p.montant,0))}</strong><span>Total encaissé</span></div>
   <div class="stat"><strong>${argent(tous.filter(p=>p.date.startsWith(mois)).reduce((s,p)=>s+p.montant,0))}</strong><span>Encaissé ce mois</span></div>
   <div class="stat"><strong>${argent(dus.reduce((s,a)=>s+solde(a),0))}</strong><span>Reste à encaisser</span></div>
@@ -179,7 +186,8 @@ prospect(id){
   ${champ('whatsapp','Numéro WhatsApp *',v.whatsapp,'tel','required placeholder="66 00 00 00 ou +237..."')}
   ${champ('email','Adresse email (facultatif)',v.email,'email')}
   ${champ('ville','Ville',v.ville)}
-  ${choix('statut','Statut',Object.entries(STATUTS),v.statut)}
+  ${choix('statut','Statut',Object.entries(STATUTS).filter(([k])=>k!=='contact'||v.statut==='contact'),v.statut)}
+  ${a?'':'<div class="petit">Personne seulement intéressée, pas encore inscrite ? <a href="#prospect-form">Ajoutez-la plutôt dans Prospects ›</a></div>'}
   ${choix('coursId','Format de cours',[['','— à choisir —'],...actifs.map(c=>[c.id,`${c.nom} (${argent(c.prix)})`])],v.coursId)}
   ${champ('total','Prix convenu pour cet apprenant (FCFA)',v.total??'','number','min="0" inputmode="numeric"')}
   ${choix('groupeId','Groupe',[['','— aucun —'],...db.groupes.map(g=>[g.id,g.nom])],v.groupeId)}
