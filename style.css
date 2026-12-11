@@ -33,4 +33,16 @@ textarea{min-height:90px}
 .vide{text-align:center;color:var(--gris);padding:28px 10px}
 .recu{width:100%;border:1px solid var(--bord);border-radius:8px;background:#fff}
 .sig{max-width:220px;display:block;background:#fff;border-radius:8px}
+.badge.ok{background:#dff5e6;color:#17773a}.badge.gris{background:#eee;color:#666}
+.retard{color:#b3261e;font-weight:700}.vert{color:#17773a}
+.barre{height:10px;background:#e6f1ee;border-radius:10px;margin-top:9px;overflow:hidden}.barre i{display:block;height:100%;background:var(--o);border-radius:10px}
+.tableau{overflow-x:auto;background:#fff;border:1px solid var(--bord);border-radius:14px;margin-bottom:9px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{background:#e6f1ee;color:var(--v);text-align:left;font-size:12px;padding:8px 6px;white-space:nowrap}
+td{padding:8px 6px;border-top:1px solid var(--bord);vertical-align:top;white-space:nowrap}
+td a{color:var(--txt)}td:first-child{white-space:normal;min-width:90px}td .badge{font-size:11px;padding:2px 7px}
+.puces{display:flex;flex-wrap:wrap;gap:7px}
+.puce{border:1.5px solid var(--v);background:#fff;color:var(--v);border-radius:20px;padding:8px 12px;font:600 14px system-ui;cursor:pointer}
+.puce.on{background:var(--v);color:#fff}
+nav a{font-size:11px}
 #toast{position:fixed;bottom:92px;left:16px;right:16px;background:#17231f;color:#fff;padding:12px;border-radius:10px;text-align:center;display:none;z-index:9}

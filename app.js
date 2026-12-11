@@ -4,9 +4,17 @@ const STATUTS={contact:'Intéressé',inscrit:'Inscrit',encours:'En cours',termin
 const JOURS=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
 const MODALITES={unique:'Paiement en une fois',tranches:'Paiement en tranches',mensuel:'Paiement mensuel',libre:'Paiement libre'};
 const PAIEMENTS=['Espèces','Airtel Money','Moov Money','Virement','Autre'];
-const defaut=()=>({cours:[],groupes:[],apprenants:[],compteurs:{},derniereSauvegarde:'',
- reglages:{ville:"N'Djaména, Tchad",telephone:'',email:'',site:'albidaya.barkey.tech',signataire:'Aboubakar Assidikh Youssouf',titre:'Formateur',cachetHaut:'Albidaya · Cours de français',cachetBas:"N'Djaména - Tchad",condition:'',signature:'',indicatif:'235'},
+const P_STATUTS={nouveau:'Nouveau',discussion:'En discussion',attente:'Attend le paiement',paye:'Payé',perdu:'Pas intéressé'};
+const COURT={'Groupe WhatsApp':'WhatsApp','Landing page':'Site','Bouche-à-oreille':'Bouche'};
+const court=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'';
+const SOURCES=['TikTok','Groupe WhatsApp','Landing page','Facebook','Bouche-à-oreille','Autre'];
+const defaut=()=>({cours:[],groupes:[],apprenants:[],prospects:[],compteurs:{},derniereSauvegarde:'',
+ reglages:{ville:"N'Djaména, Tchad",telephone:'',email:'',site:'albidaya.barkey.tech',signataire:'Aboubakar Assidikh Youssouf',titre:'Formateur',cachetHaut:'Albidaya · Cours de français',cachetBas:"N'Djaména - Tchad",condition:'',signature:'',indicatif:'235',objectif:100,derniereSource:'TikTok'},
  messages:[
+ {id:'p1',nom:'Prospect : présentation (français)',texte:"Bonjour {nom}, merci pour votre intérêt pour la formation de français Albidaya. Toutes les informations (programme, prix, vidéo) sont ici : {lien} . Avez-vous des questions ?"},
+ {id:'p2',nom:'Prospect : présentation (arabe)',texte:"السلام عليكم {nom}، شكرا على اهتمامك بدورة الفرنسي في البداية. كل المعلومات (البرنامج، السعر، الفيديو) هنا: {lien} . عندك سؤال؟"},
+ {id:'p3',nom:'Prospect : dernière relance (français)',texte:"Bonjour {nom}, les inscriptions pour le prochain groupe ferment bientôt. Souhaitez-vous réserver votre place ?"},
+ {id:'p4',nom:'Prospect : dernière relance (arabe)',texte:"السلام عليكم {nom}، التسجيل للمجموعة الجاية قرّب يتقفل. داير تحجز مكانك؟"},
  {id:'m1',nom:'Intéressé sans réponse (français)',texte:"Bonjour {nom}, vous nous avez contactés pour les cours de français Albidaya. Souhaitez-vous vous inscrire ? Je reste disponible pour vos questions."},
  {id:'m2',nom:'Solde à payer (français)',texte:"Bonjour {nom}, petit rappel : il reste {solde} à régler pour la formation « {cours} ». Merci."},
  {id:'m3',nom:'Rappel de séance (français)',texte:"Bonjour {nom}, rappel de votre séance en direct : {seances}. {lien}"},
@@ -15,7 +23,10 @@ const defaut=()=>({cours:[],groupes:[],apprenants:[],compteurs:{},derniereSauveg
  {id:'m6',nom:'Rappel de séance (arabe)',texte:"السلام عليكم {nom}، للتذكير بالحصة المباشرة: {seances} {lien}"}]});
 let db=defaut();
 try{const s=localStorage.getItem(CLE);if(s)db=normaliser(JSON.parse(s))}catch(e){setTimeout(()=>toast('Lecture des données impossible'),500)}
-function normaliser(x){const d=defaut();return{...d,...x,reglages:{...d.reglages,...x.reglages}}}
+function normaliser(x){const d=defaut(),r={...d,...x,reglages:{...d.reglages,...x.reglages}};
+ if(!Array.isArray(r.prospects))r.prospects=[];
+ const ids=new Set(r.messages.map(m=>m.id));d.messages.filter(m=>m.id.startsWith('p')&&!ids.has(m.id)).reverse().forEach(m=>r.messages.unshift(m));
+ return r}
 function sauver(){try{localStorage.setItem(CLE,JSON.stringify(db));return true}catch(e){alert('Enregistrement impossible : mémoire pleine ou navigation privée.');return false}}
 
 const $=s=>document.querySelector(s);
@@ -31,6 +42,12 @@ const paye=a=>a.paiements.reduce((s,p)=>s+p.montant,0);
 const solde=a=>['contact','abandon'].includes(a.statut)?0:Math.max(0,a.total-paye(a));
 const seances=g=>g?g.seances.map(s=>`${JOURS[s.jour]} ${s.debut}${s.fin?'-'+s.fin:''}`).join(', '):'';
 function numWa(n){let x=String(n).replace(/[^\d+]/g,'');if(x.startsWith('+'))return x.slice(1);if(x.startsWith('00'))return x.slice(2);return x.length<=8?db.reglages.indicatif+x:x}
+const prospect=id=>db.prospects.find(p=>p.id===id);
+const pActif=p=>!['paye','perdu'].includes(p.statut);
+const aRelancer=p=>pActif(p)&&p.relance&&p.relance<=auj();
+const payeProspect=p=>{const a=apprenant(p.apprenantId);return a?paye(a):0};
+const acheteurs=()=>db.apprenants.filter(a=>paye(a)>0).length;
+const plusJours=n=>{const d=new Date();d.setDate(d.getDate()+n);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const lienWa=(n,t)=>`https://wa.me/${numWa(n)}${t?'?text='+encodeURIComponent(t):''}`;
 let minuterie;
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(minuterie);minuterie=setTimeout(()=>e.style.display='none',3000)}
@@ -57,7 +74,9 @@ accueil(){
   page('Albidaya Gestion',`
   ${vieux?'<a class="carte du" href="#reglages"><strong>Pensez à sauvegarder vos données</strong><div class="petit">Aucune sauvegarde depuis plus de 7 jours.</div></a>':''}
   ${!db.cours.length?'<a class="carte" href="#cours-form"><strong>Pour commencer : créez votre premier cours ›</strong></a>':''}
-  <a class="btn o" href="#apprenant-form">+ Nouvel apprenant</a>
+  ${objectifHtml()}
+  ${(r=>r?`<a class="carte du" href="#prospects/relance"><strong>${r} prospect(s) à relancer aujourd'hui ›</strong></a>`:'')(db.prospects.filter(aRelancer).length)}
+  <div class="duo"><a class="btn o" href="#prospect-form">+ Prospect</a><a class="btn" href="#apprenant-form">+ Apprenant</a></div>
   <div class="stats">
   <div class="stat"><strong>${n('inscrit')+n('encours')}</strong><span>Inscrits et en cours</span></div>
   <div class="stat"><strong>${n('contact')}</strong><span>Intéressés à relancer</span></div>
@@ -77,8 +96,83 @@ apprenants(){
     $('#liste').innerHTML=`<div class="petit">${l.length} apprenant(s)</div>`+(l.slice().reverse().map(carteApprenant).join('')||'<div class="vide">Aucun apprenant.</div>')};
   $('#q').oninput=$('#fs').onchange=$('#fc').onchange=maj;maj();
 },
-'apprenant-form'(id){
-  const a=apprenant(id),v=a||{statut:'inscrit',inscription:auj()};
+prospects(filtre){
+  const P=db.prospects,obj=+db.reglages.objectif||100;
+  const payes=P.filter(p=>p.statut==='paye').length;
+  const parSource=SOURCES.map(s=>{const l=P.filter(p=>p.source===s),k=l.filter(p=>p.statut==='paye').length;return[s,l.length,k]}).filter(x=>x[1]);
+  page('Prospects',`${objectifHtml()}
+  <a class="btn o" href="#prospect-form">+ Nouveau prospect</a>
+  <div class="stats">
+  <div class="stat"><strong>${P.length}</strong><span>Prospects au total</span></div>
+  <div class="stat"><strong>${P.filter(aRelancer).length}</strong><span>À relancer aujourd'hui</span></div>
+  <div class="stat"><strong>${payes}</strong><span>Prospects devenus payants</span></div>
+  <div class="stat"><strong>${P.length?Math.round(payes*100/P.length):0} %</strong><span>Taux de conversion</span></div></div>
+  <h2>Tableau de suivi</h2>
+  <input id="q" placeholder="Rechercher : nom, numéro, notes" aria-label="Rechercher">
+  <div class="duo" style="margin:8px 0"><select id="fs" aria-label="Statut">${options([['','Tous les statuts'],['relance','⏰ À relancer aujourd\'hui'],['actifs','En cours (ni payé ni perdu)'],...Object.entries(P_STATUTS)],filtre||'')}</select><select id="fo" aria-label="Source">${options([['','Toutes les sources'],...SOURCES.map(s=>[s,s])])}</select></div>
+  <div id="liste"></div>
+  ${parSource.length?`<h2>Quelle source rapporte le plus ?</h2><div class="tableau"><table><thead><tr><th>Source</th><th>Prospects</th><th>Payés</th><th>Conversion</th></tr></thead><tbody>${parSource.map(([s,n,k])=>`<tr><td>${esc(s)}</td><td>${n}</td><td>${k}</td><td>${Math.round(k*100/n)} %</td></tr>`).join('')}</tbody></table></div>`:''}`);
+  const maj=()=>{const q=$('#q').value.toLowerCase(),s=$('#fs').value,o=$('#fo').value;
+    const l=P.filter(p=>(!s||(s==='relance'?aRelancer(p):s==='actifs'?pActif(p):p.statut===s))&&(!o||p.source===o)&&[p.nom,p.whatsapp,p.notes].join(' ').toLowerCase().includes(q))
+      .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.id.localeCompare(a.id));
+    $('#liste').innerHTML=`<div class="petit">${l.length} prospect(s) · touchez un nom pour ouvrir la fiche</div>`+(l.length?`<div class="tableau"><table><thead><tr><th>Nom</th><th>Source</th><th>Date</th><th>Statut</th><th>Relance</th><th>Payé</th></tr></thead><tbody>${l.map(p=>{const m=payeProspect(p);
+      return`<tr><td><a href="#prospect/${esc(p.id)}"><strong>${esc(p.nom)}</strong></a></td><td>${esc(COURT[p.source]||p.source)}</td><td>${court(p.date)}</td><td><span class="badge ${p.statut==='paye'?'ok':p.statut==='perdu'?'gris':''}">${P_STATUTS[p.statut]}</span></td>
+      <td>${pActif(p)&&p.relance?`<span class="${aRelancer(p)?'retard':''}">${aRelancer(p)?'⏰ ':''}${court(p.relance)}</span>`:'—'}${p.nbRelances?`<div class="petit">${p.nbRelances}×</div>`:''}</td>
+      <td>${m?`<strong class="vert">${(m/1000).toLocaleString('fr')} k</strong>`:p.statut==='paye'?'Oui':'—'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="vide">Aucun prospect.</div>')};
+  $('#q').oninput=$('#fs').onchange=$('#fo').onchange=maj;maj();
+},
+'prospect-form'(id){
+  const p=prospect(id),v=p||{source:db.reglages.derniereSource||'TikTok',date:auj(),statut:'nouveau',relance:plusJours(1)};
+  page(p?'Modifier le prospect':'Nouveau prospect',`<form>
+  ${champ('nom','Nom (ou pseudo TikTok) *',v.nom,'text','required')}
+  ${champ('whatsapp','Numéro WhatsApp',v.whatsapp,'tel','placeholder="66 00 00 00 ou +237..."')}
+  ${choix('source','Source (d\'où vient-il ?)',SOURCES.map(s=>[s,s]),v.source)}
+  ${champ('date','Date du premier contact',v.date,'date','required')}
+  ${choix('statut','Statut',Object.entries(P_STATUTS),v.statut)}
+  ${champ('relance','Prochaine relance (date)',v.relance,'date')}
+  ${zone('notes','Notes (ce qu\'il a demandé, ses hésitations…)',v.notes)}
+  <button class="btn">${p?'Enregistrer':'Ajouter le prospect'}</button></form>`);
+  formulaire(d=>{
+    if(!p&&d.whatsapp){const n=numWa(d.whatsapp),dbl=db.prospects.find(x=>x.whatsapp&&numWa(x.whatsapp)===n)||db.apprenants.find(x=>numWa(x.whatsapp)===n);
+      if(dbl&&!confirm(`Ce numéro existe déjà (${dbl.nom}). Ajouter quand même ?`))return}
+    db.reglages.derniereSource=d.source;
+    if(p){Object.assign(p,d);sauver();return remplacer('#prospect/'+p.id)}
+    const n={...d,id:uid(),nbRelances:0,historique:[],apprenantId:''};db.prospects.push(n);sauver();toast('Prospect ajouté');remplacer('#prospect/'+n.id);
+  });
+},
+prospect(id){
+  const p=prospect(id);if(!p)return remplacer('#prospects');
+  const a=apprenant(p.apprenantId),m=payeProspect(p);
+  const vars={nom:p.nom,cours:db.cours.find(c=>!c.archive)?.nom||'français',solde:'',seances:'',lien:db.reglages.site?'https://'+db.reglages.site.replace(/^https?:\/\//,''):''};
+  page(p.nom,`<div class="carte"><div class="ligne"><span class="badge ${p.statut==='paye'?'ok':''}">${P_STATUTS[p.statut]}</span><span class="petit">${esc(p.source)} · ${dateFr(p.date)}</span></div>
+  ${p.whatsapp?`<div class="petit">WhatsApp : ${esc(p.whatsapp)}</div>`:'<div class="petit">Pas de numéro WhatsApp</div>'}
+  <div class="petit">Prochaine relance : ${pActif(p)&&p.relance?`<span class="${aRelancer(p)?'retard':''}">${dateFr(p.relance)}</span>`:'—'} · Relances faites : ${p.nbRelances||0}</div>
+  <div class="petit">Payé : ${m?`<strong class="vert">${argent(m)}</strong>`:p.statut==='paye'?'Oui':'Non'}</div>
+  ${p.notes?`<div class="petit">Notes : ${esc(p.notes)}</div>`:''}</div>
+  ${a?`<a class="btn" href="#apprenant/${esc(a.id)}">Voir sa fiche apprenant ›</a>`:`<a class="btn o" href="#apprenant-form/nouveau/${esc(p.id)}">Il a payé : l'inscrire comme apprenant</a>`}
+  <h2>Changer le statut</h2><div class="puces">${Object.entries(P_STATUTS).filter(([k])=>k!=='paye'||!a).map(([k,t])=>`<button class="puce${p.statut===k?' on':''}" data-s="${k}">${t}</button>`).join('')}</div>
+  ${p.whatsapp&&pActif(p)?`<h2>Relancer sur WhatsApp</h2>
+  ${choix('modele','Modèle de message',db.messages.map(x=>[x.id,x.nom]),p.nbRelances?'p3':'p1')}
+  <textarea id="msg" dir="auto" style="min-height:120px;margin-top:8px" aria-label="Message"></textarea>
+  ${choix('delai','Prochaine relance dans',[[1,'1 jour'],[2,'2 jours'],[3,'3 jours'],[7,'1 semaine'],[0,'Plus de relance prévue']],2)}
+  <button class="btn o" id="relancer">Envoyer et noter la relance</button>
+  <button class="btn c" id="noter">Noter une relance faite sans l'application</button>`:''}
+  ${p.historique?.length?`<h2>Historique des relances</h2>${p.historique.slice().reverse().map(h=>`<div class="carte petit">${dateFr(h.date)} · ${esc(h.modele||'relance')}</div>`).join('')}`:''}
+  ${p.whatsapp?`<a class="btn c" href="${esc(lienWa(p.whatsapp))}" target="_blank" rel="noopener">Ouvrir sa discussion WhatsApp</a>`:''}
+  <a class="btn c" href="#prospect-form/${esc(p.id)}">Modifier la fiche</a>
+  <button class="btn r" id="suppr">Supprimer le prospect</button>`);
+  document.querySelectorAll('.puce').forEach(b=>b.onclick=()=>{p.statut=b.dataset.s;sauver();afficher()});
+  const remplir=()=>{const t=db.messages.find(x=>x.id===$('#modele').value)?.texte||'';$('#msg').value=t.replace(/\{(\w+)\}/g,(x,k)=>vars[k]??x)};
+  const noter=()=>{const d=+$('#delai').value;p.nbRelances=(p.nbRelances||0)+1;p.historique=p.historique||[];p.historique.push({date:auj(),modele:db.messages.find(x=>x.id===$('#modele').value)?.nom});
+    p.relance=d?plusJours(d):'';if(p.statut==='nouveau')p.statut='discussion';sauver()};
+  if($('#modele')){$('#modele').onchange=remplir;remplir();
+    clic('#relancer',()=>{window.open(lienWa(p.whatsapp,$('#msg').value),'_blank','noopener');noter();afficher();toast('Relance notée')});
+    clic('#noter',()=>{noter();afficher();toast('Relance notée')});}
+  clic('#suppr',()=>{if(confirm('Supprimer le prospect '+p.nom+' ? (sa fiche apprenant éventuelle est conservée)')){db.prospects=db.prospects.filter(x=>x!==p);sauver();remplacer('#prospects')}});
+},
+'apprenant-form'(id,pid){
+  const pr=prospect(pid);
+  const a=apprenant(id),v=a||{statut:'inscrit',inscription:auj(),...(pr?{nom:pr.nom,whatsapp:pr.whatsapp,notes:pr.notes,coursId:db.cours.find(c=>!c.archive)?.id,total:db.cours.find(c=>!c.archive)?.prix}:{})};
   const actifs=db.cours.filter(c=>!c.archive||c.id===v.coursId);
   page(a?'Modifier':'Nouvel apprenant',`<form>
   ${champ('nom','Nom complet (en français) *',v.nom,'text','required')}
@@ -103,6 +197,7 @@ apprenants(){
     if(a){if(a.statut==='contact'&&d.statut!=='contact'&&d.inscription===a.inscription)d.inscription=auj();Object.assign(a,d,{total});sauver();return remplacer('#apprenant/'+a.id)}
     const n={...d,id:uid(),total,paiements:[],recus:[],lecons:0,presences:[]};
     db.apprenants.push(n);
+    if(pr){pr.apprenantId=n.id;if(n.statut!=='contact')pr.statut=versement>0?'paye':'attente'}
     if(n.statut!=='contact'){const r=creerRecu(n,versement,mode,n.inscription);sauver();return remplacer('#recu/'+n.id+'/'+r.numero)}
     sauver();remplacer('#apprenant/'+n.id);
   });
@@ -217,23 +312,30 @@ reglages(){
   <h2>Informations sur le reçu</h2><form>
   ${champ('signataire','Nom sous la signature',r.signataire)}${champ('titre','Titre',r.titre)}${champ('telephone','Votre numéro WhatsApp',r.telephone,'tel')}${champ('email','Email',r.email,'email')}${champ('site','Site',r.site)}${champ('ville','Ville',r.ville)}
   ${champ('cachetHaut','Cachet : texte du haut',r.cachetHaut)}${champ('cachetBas','Cachet : texte du bas',r.cachetBas)}${champ('condition','Condition imprimée en bas (facultatif)',r.condition,'text','placeholder="Frais non remboursables"')}
-  ${champ('indicatif','Indicatif pays par défaut',r.indicatif,'tel')}<button class="btn">Enregistrer</button></form>
+  ${champ('indicatif','Indicatif pays par défaut',r.indicatif,'tel')}
+  ${champ('objectif',"Objectif d'acheteurs (affiché sur l'accueil)",r.objectif,'number','min="1" inputmode="numeric"')}<button class="btn">Enregistrer</button></form>
   <div class="petit">Les reçus déjà créés gardent leurs montants ; ils reprennent la signature et le cachet actuels.</div>
   <h2>Sauvegarde</h2><div class="petit">Dernière sauvegarde : ${db.derniereSauvegarde?dateFr(db.derniereSauvegarde):'jamais'}. Le fichier contient vos apprenants et votre signature : gardez-le en lieu privé.</div>
-  <button class="btn o" id="export">Sauvegarder mes données</button><button class="btn c" id="csv">Exporter la liste (tableur)</button>
+  <button class="btn o" id="export">Sauvegarder mes données</button><button class="btn c" id="csv">Exporter la liste (tableur)</button><button class="btn c" id="csvp">Exporter les prospects (tableur)</button>
   <label for="fimp">Restaurer une sauvegarde (.json)</label><input type="file" id="fimp" accept=".json,application/json">`);
   formulaire(d=>{Object.assign(r,d);sauver();toast('Réglages enregistrés')});
   $('#fsig').onchange=async e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),i=await chargerImage(u);URL.revokeObjectURL(u);if(!i)return toast('Image illisible');
     const k=Math.min(1,700/i.width),cv=document.createElement('canvas');cv.width=i.width*k;cv.height=i.height*k;cv.getContext('2d').drawImage(i,0,0,cv.width,cv.height);r.signature=cv.toDataURL('image/png');if(sauver()){afficher();toast('Signature enregistrée')}};
   clic('#export',()=>{db.derniereSauvegarde=auj();sauver();telecharger(`albidaya-sauvegarde-${auj()}.json`,JSON.stringify(db),'application/json');afficher()});
-  clic('#csv',()=>{const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+  const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+  clic('#csv',()=>{
     const l=[['Nom','WhatsApp','Email','Ville','Statut','Cours','Date','Prix','Payé','Reste'],...db.apprenants.map(a=>[a.nom,a.whatsapp,a.email,a.ville,STATUTS[a.statut],cours(a.coursId)?.nom,dateFr(a.inscription),a.total,paye(a),solde(a)])];
     telecharger(`albidaya-apprenants-${auj()}.csv`,'﻿'+l.map(x=>x.map(q).join(';')).join('\r\n'),'text/csv')});
+  clic('#csvp',()=>{
+    const l=[['Nom','WhatsApp','Source','Date','Statut','Prochaine relance','Relances faites','Payé (FCFA)','Notes'],...db.prospects.map(p=>[p.nom,p.whatsapp,p.source,dateFr(p.date),P_STATUTS[p.statut],dateFr(p.relance),p.nbRelances||0,payeProspect(p),p.notes])];
+    telecharger(`albidaya-prospects-${auj()}.csv`,'﻿'+l.map(x=>x.map(q).join(';')).join('\r\n'),'text/csv')});
   $('#fimp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());
     if(!Array.isArray(x.apprenants)||!Array.isArray(x.cours)||!Array.isArray(x.groupes)||!x.apprenants.every(a=>STATUTS[a.statut]&&Array.isArray(a.paiements)&&Array.isArray(a.recus)&&Array.isArray(a.presences)))throw 0;
     if(!confirm(`Remplacer les données actuelles par cette sauvegarde (${x.apprenants.length} apprenants) ?`))return;db=normaliser(x);if(sauver()){afficher();toast('Sauvegarde restaurée')}}catch(err){toast('Fichier de sauvegarde invalide')}e.target.value=''};
 }
 };
+function objectifHtml(){const o=+db.reglages.objectif||100,n=acheteurs();
+  return`<a class="carte" href="#prospects"><div class="ligne"><strong>Objectif : ${n} / ${o} acheteurs</strong><span class="badge">${Math.round(n*100/o)} %</span></div><div class="barre"><i style="width:${Math.min(100,n*100/o)}%"></i></div><div class="petit">Acheteur = apprenant ayant fait au moins un paiement</div></a>`}
 function texteModalite(c){if(!c)return'';let t=MODALITES[c.modalite];if(['tranches','mensuel'].includes(c.modalite)&&c.tranches)t+=c.modalite==='mensuel'?` (${c.tranches} mois)`:` (${c.tranches} tranches)`;return t+(c.precision?' - '+c.precision:'')}
 function creerRecu(a,montant,mode,date){
   const an=date.slice(0,4);db.compteurs[an]=(db.compteurs[an]||0)+1;
@@ -247,7 +349,7 @@ function telecharger(nom,contenu,type){const u=URL.createObjectURL(new Blob([con
 function afficher(){
   const [v,x,y]=(location.hash.slice(1)||'accueil').split('/');
   (Object.hasOwn(vues,v)?vues[v]:vues.accueil)(x,y);
-  const base=v.split('-')[0].replace(/^apprenant$/,'apprenants').replace(/^groupe$/,'groupes').replace(/^recu$/,'apprenants')||'accueil';
+  const base=v.split('-')[0].replace(/^apprenant$/,'apprenants').replace(/^groupe$/,'groupes').replace(/^recu$/,'apprenants').replace(/^prospect$/,'prospects')||'accueil';
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+base));
   $('#back').style.visibility=v==='accueil'?'hidden':'visible';
   scrollTo(0,0);
