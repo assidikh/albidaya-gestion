@@ -1,4 +1,4 @@
-const C='albidaya-gestion-v3';
+const C='albidaya-gestion-v4';
 const F=['./','index.html','style.css','app.js','recu.js','manifest.json','logo.png','icon-192.png','icon-512.png'];
 // cache:'reload' = toujours télécharger une version fraîche à l'installation (pas la copie gardée par le navigateur)
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()))});

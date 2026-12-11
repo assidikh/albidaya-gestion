@@ -50,10 +50,10 @@ async function dessinerRecu(d,reg){
   if(d.groupe)champ('Groupe et séances',d.groupe);
   y+=5;c.fillStyle='#f1f7f5';c.fillRect(70,y,940,300);c.fillStyle=O;c.fillRect(70,y,8,300);
   const rang=(lib,arabe,val,dy,fort)=>{txt(lib,105,y+dy,{s:fort?32:29,p:fort?700:400,max:380});if(arabe)ar(arabe,640,y+dy,{s:27,max:150});txt(val,980,y+dy,{s:fort?40:31,p:fort?800:600,col:fort?V:N,al:'right',max:320})};
-  rang('Montant reçu','المبلغ المدفوع',argent(d.montant),62,true);
-  rang('Prix de la formation','',argent(d.total),128);
-  rang('Total déjà payé','',argent(d.cumul),188);
-  rang('Reste à payer','المبلغ المتبقي',argent(solde),252,true);
+  rang('Montant reçu','المبلغ المدفوع',argent(d.montant,d.devise||'FCFA'),62,true);
+  rang('Prix de la formation','',argent(d.total,d.devise||'FCFA'),128);
+  rang('Total déjà payé','',argent(d.cumul,d.devise||'FCFA'),188);
+  rang('Reste à payer','المبلغ المتبقي',argent(solde,d.devise||'FCFA'),252,true);
   y+=345;
   const infos=[d.mode&&d.montant>0?'Mode de paiement : '+d.mode:'',d.modalite?'Modalités : '+d.modalite:''].filter(Boolean);
   infos.forEach(l=>{txt(l,70,y,{s:27,max:940});y+=42});
