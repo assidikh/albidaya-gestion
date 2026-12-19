@@ -20,7 +20,9 @@ const defaut=()=>({cours:[],groupes:[],apprenants:[],prospects:[],seances:[],com
  {id:'m3',nom:'Rappel de séance (français)',texte:"Bonjour {nom}, rappel de votre séance en direct : {seances}. {lien}"},
  {id:'m4',nom:'Intéressé (arabe)',texte:"السلام عليكم {nom}، إنت سألت من دروس الفرنسي في البداية. دايـر تسجل؟ لو عندك سؤال، أنا قاعد."},
  {id:'m5',nom:'Solde à payer (arabe)',texte:"السلام عليكم {nom}، للتذكير: باقي عليك {solde} لدورة « {cours} ». شكرا."},
- {id:'m6',nom:'Rappel de séance (arabe)',texte:"السلام عليكم {nom}، للتذكير بالحصة المباشرة: {seances} {lien}"}]});
+ {id:'m6',nom:'Rappel de séance (arabe)',texte:"السلام عليكم {nom}، للتذكير بالحصة المباشرة: {seances} {lien}"},
+ {id:'m7',nom:'Solde avant la date limite (français)',texte:"Bonjour {nom}, petit rappel : il reste {solde} à régler pour la formation « {cours} », au plus tard le {echeance}. Merci."},
+ {id:'m8',nom:'Solde avant la date limite (arabe)',texte:"السلام عليكم {nom}، للتذكير: باقي عليك {solde} لدورة « {cours} »، وآخر أجل للدفع هو {echeance}. شكرا."}]});
 let db=defaut(),migres=0,migreSeances=0;
 try{const s=localStorage.getItem(CLE);if(s)db=normaliser(JSON.parse(s))}catch(e){setTimeout(()=>toast('Lecture des données impossible'),500)}
 if(migres||migreSeances){sauver();if(migres)setTimeout(()=>toast(`${migres} intéressé(s) déplacé(s) dans Prospects`),600)}
@@ -40,6 +42,7 @@ function normaliser(x){const d=defaut(),r={...d,...x,reglages:{...d.reglages,...
      notes:[a.ville&&'Ville : '+a.ville,a.email&&'Email : '+a.email,a.notes].filter(Boolean).join(' · '),nbRelances:0,historique:[],apprenantId:''});
    migres++;return false});
  const ids=new Set(r.messages.map(m=>m.id));d.messages.filter(m=>m.id.startsWith('p')&&!ids.has(m.id)).reverse().forEach(m=>r.messages.unshift(m));
+ d.messages.filter(m=>['m7','m8'].includes(m.id)&&!ids.has(m.id)).forEach(m=>r.messages.push(m));
  return r}
 function sauver(){try{localStorage.setItem(CLE,JSON.stringify(db));return true}catch(e){alert('Enregistrement impossible : mémoire pleine ou navigation privée.');return false}}
 
@@ -64,6 +67,12 @@ const groupe=id=>db.groupes.find(g=>g.id===id);
 const apprenant=id=>db.apprenants.find(a=>a.id===id);
 const paye=a=>a.paiements.reduce((s,p)=>s+p.montant,0);
 const solde=a=>['contact','abandon'].includes(a.statut)?0:Math.max(0,a.total-paye(a));
+// Date limite du solde = date du 1er versement + 30 jours (seulement si un solde reste à payer)
+const ajoutJ=(s,n)=>{const[y,m,j]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,j+n)).toISOString().slice(0,10)};
+const echeance=a=>{if(!solde(a)||!a.paiements.length)return'';const d=a.paiements.map(p=>p.date).filter(Boolean).sort()[0];return d?ajoutJ(d,30):''};
+const soldeEnRetard=a=>{const e=echeance(a);return!!e&&e<auj()};
+const badgeEcheance=a=>{const e=echeance(a);return e?`<span class="badge ${soldeEnRetard(a)?'rouge':''}">${soldeEnRetard(a)?'Solde en retard depuis le ':'Solde avant le '}${court(e)}</span>`:''};
+const parEcheance=(a,b)=>(echeance(a)||'9999-99-99').localeCompare(echeance(b)||'9999-99-99');
 const seances=g=>g?g.seances.map(s=>`${JOURS[s.jour]} ${s.debut}${s.fin?'-'+s.fin:''}`).join(', '):'';
 function numWa(n){let x=String(n).replace(/[^\d+]/g,'');if(x.startsWith('+'))return x.slice(1);if(x.startsWith('00'))return x.slice(2);return x.length<=8?db.reglages.indicatif+x:x}
 const prospect=id=>db.prospects.find(p=>p.id===id);
@@ -85,7 +94,7 @@ function page(titre,html){$('#titre').textContent=titre;$('#vue').innerHTML=html
 function formulaire(fn){const f=$('#vue form');f.onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(f)),f)}}
 const clic=(s,fn)=>{const e=$(s);if(e)e.onclick=fn};
 
-const carteApprenant=(a,cacher)=>`<a class="carte" href="#apprenant/${esc(a.id)}"><div class="ligne"><strong>${esc(a.nom)}</strong><span class="badge">${STATUTS[a.statut]}</span></div><div class="petit">${esc(cours(a.coursId)?.nom||'Cours non choisi')}${a.ville?' · '+esc(a.ville):''}</div>${solde(a)?`<div class="petit"><span class="badge du">Reste ${cacher===true?'••••':argent(solde(a))}</span></div>`:''}</a>`;
+const carteApprenant=(a,cacher)=>`<a class="carte" href="#apprenant/${esc(a.id)}"><div class="ligne"><strong>${esc(a.nom)}</strong><span class="badge">${STATUTS[a.statut]}</span></div><div class="petit">${esc(cours(a.coursId)?.nom||'Cours non choisi')}${a.ville?' · '+esc(a.ville):''}</div>${solde(a)?`<div class="petit"><span class="badge du">Reste ${cacher===true?'••••':argent(solde(a))}</span> ${badgeEcheance(a)}</div>`:''}</a>`;
 const OEIL='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
 // Cours principal d'un groupe = celui que suivent le plus de ses membres
 function coursDuGroupe(g){const n={};db.apprenants.forEach(a=>{if(a.groupeId===g.id&&a.coursId)n[a.coursId]=(n[a.coursId]||0)+1});return cours(Object.keys(n).sort((a,b)=>n[b]-n[a])[0])}
@@ -116,7 +125,7 @@ accueil(){
   <div class="stat"><strong>${presMoy===null?'—':presMoy+' %'}</strong><span>Présence moyenne aux séances</span></div></div>
   <h2>Séances d'aujourd'hui</h2>${duJour.map(({g,s})=>{const c=coursDuGroupe(g),fait=c&&db.seances.some(x=>x.coursId===c.id&&x.groupeId===g.id&&x.date===auj());
     return`<a class="carte" href="${c?`#seance-form/${esc(c.id)}//${esc(g.id)}`:`#groupe/${esc(g.id)}`}"><div class="ligne"><strong>${esc(g.nom)}</strong><span class="badge ${fait?'ok':''}">${fait?'✓ notée':esc(s.debut)}</span></div><div class="petit">${fait?'Séance déjà enregistrée':c?'Touchez pour noter la séance et les présences ›':'Aucun cours dans ce groupe'}</div></a>`}).join('')||'<div class="petit">Aucune séance prévue.</div>'}
-  <h2>Soldes à payer</h2>${dus.map(a=>carteApprenant(a,masque())).join('')||'<div class="petit">Aucun solde en attente.</div>'}`);
+  <h2>Soldes à payer</h2>${(n=>n?`<div class="carte du"><strong>${n} solde(s) en retard</strong><div class="petit">Plus d'un mois depuis le premier versement.</div></div>`:'')(dus.filter(soldeEnRetard).length)}${dus.slice().sort(parEcheance).map(a=>carteApprenant(a,masque())).join('')||'<div class="petit">Aucun solde en attente.</div>'}`);
   clic('#oeil',()=>{db.reglages.masquer=!masque();sauver();afficher()});
 },
 apprenants(){
@@ -175,7 +184,7 @@ prospects(filtre){
 prospect(id){
   const p=prospect(id);if(!p)return remplacer('#prospects');
   const a=apprenant(p.apprenantId),m=payeProspect(p);
-  const vars={nom:p.nom,cours:db.cours.find(c=>!c.archive)?.nom||'français',solde:'',seances:'',lien:db.reglages.site?'https://'+db.reglages.site.replace(/^https?:\/\//,''):''};
+  const vars={nom:p.nom,cours:db.cours.find(c=>!c.archive)?.nom||'français',solde:'',echeance:'',seances:'',lien:db.reglages.site?'https://'+db.reglages.site.replace(/^https?:\/\//,''):''};
   page(p.nom,`<div class="carte"><div class="ligne"><span class="badge ${p.statut==='paye'?'ok':''}">${P_STATUTS[p.statut]}</span><span class="petit">${esc(p.source)} · ${dateFr(p.date)}</span></div>
   ${p.whatsapp?`<div class="petit">WhatsApp : ${esc(p.whatsapp)}</div>`:'<div class="petit">Pas de numéro WhatsApp</div>'}
   <div class="petit">Prochaine relance : ${pActif(p)&&p.relance?`<span class="${aRelancer(p)?'retard':''}">${dateFr(p.relance)}</span>`:'—'} · Relances faites : ${p.nbRelances||0}</div>
@@ -243,7 +252,7 @@ apprenant(id){
   <div class="petit">Cours : ${esc(c?.nom||'non choisi')}</div>${g?`<div class="petit">Groupe : ${esc(g.nom)} · ${esc(seances(g))}</div>`:''}${a.notes?`<div class="petit">Notes : ${esc(a.notes)}</div>`:''}</div>
   <div class="duo"><a class="btn" href="${esc(lienWa(a.whatsapp))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn c" href="#relances/${esc(a.id)}">Message prêt</a></div>
   <a class="btn c" href="#apprenant-form/${esc(a.id)}">Modifier la fiche</a>
-  ${a.statut==='contact'?'':`<h2>Paiements</h2><div class="carte"><div class="ligne"><span>Payé : <strong>${argent(paye(a))}</strong> / ${argent(a.total)}</span>${solde(a)?`<span class="badge du">Reste ${argent(solde(a))}</span>`:''}</div></div>
+  ${a.statut==='contact'?'':`<h2>Paiements</h2><div class="carte"><div class="ligne"><span>Payé : <strong>${argent(paye(a))}</strong> / ${argent(a.total)}</span>${solde(a)?`<span class="badge du">Reste ${argent(solde(a))}</span>`:''}</div>${echeance(a)?`<div class="petit">Solde à payer avant le <strong class="${soldeEnRetard(a)?'retard':''}">${dateFr(echeance(a))}</strong>${soldeEnRetard(a)?' · en retard':''}</div>`:''}</div>
   ${solde(a)?`<form class="carte">${champ('montant',`Nouveau versement (${esc(dev())})`,'','number',`required min="1" max="${solde(a)}" inputmode="numeric"`)}${choix('mode','Mode',PAIEMENTS.map(p=>[p,p]))}${champ('date','Date',auj(),'date','required')}<button class="btn o">Encaisser et créer le reçu</button></form>`:''}
   <h2>Reçus</h2>${a.recus.slice().reverse().map(r=>`<a class="carte ligne" href="#recu/${esc(a.id)}/${esc(r.numero)}"><span><strong>${esc(r.numero)}</strong><div class="petit">${dateFr(r.date)}</div></span><span>${argent(r.montant)} ›</span></a>`).join('')||'<div class="petit">Aucun reçu.</div><button class="btn c" id="confirm">Créer une confirmation d\'inscription</button>'}
   ${a.paiements.length?'<button class="btn r" id="annuler">Annuler le dernier versement</button>':''}
@@ -376,10 +385,10 @@ relances(id){
   ${choix('modele','Modèle',db.messages.map(m=>[m.id,m.nom]))}
   <label for="msg">Message (modifiable avant envoi)</label><textarea id="msg" dir="auto" style="min-height:150px"></textarea>
   <button class="btn o" id="envoyer">Ouvrir dans WhatsApp</button><button class="btn c" id="garder">Enregistrer ce texte comme modèle</button>
-  <div class="petit">Mots remplacés automatiquement : {nom} {cours} {solde} {seances} {lien}</div>`);
+  <div class="petit">Mots remplacés automatiquement : {nom} {cours} {solde} {echeance} {seances} {lien}</div>`);
   const remplir=()=>{const a=apprenant($('#qui').value),t=db.messages.find(m=>m.id===$('#modele').value).texte;
     if(!a){$('#msg').value=t;return}const g=groupe(a.groupeId);
-    const v={nom:a.nom,cours:cours(a.coursId)?.nom||'français',solde:argent(solde(a)),seances:seances(g),lien:g?.lien||''};
+    const v={nom:a.nom,cours:cours(a.coursId)?.nom||'français',solde:argent(solde(a)),echeance:dateFr(echeance(a))||'la date convenue',seances:seances(g),lien:g?.lien||''};
     $('#msg').value=t.replace(/\{(\w+)\}/g,(x,k)=>v[k]??x)};
   $('#qui').onchange=$('#modele').onchange=remplir;remplir();
   clic('#envoyer',()=>{const a=apprenant($('#qui').value);if(!a)return toast('Choisissez un apprenant');window.open(lienWa(a.whatsapp,$('#msg').value),'_blank','noopener')});
@@ -405,7 +414,7 @@ reglages(){
   clic('#export',()=>{db.derniereSauvegarde=auj();sauver();telecharger(`albidaya-sauvegarde-${auj()}.json`,JSON.stringify(db),'application/json');afficher()});
   const q=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
   clic('#csv',()=>{
-    const l=[['Nom','WhatsApp','Email','Ville','Statut','Cours','Groupe','Date','Prix ('+dev()+')','Payé','Reste','Séances présent','Séances notées','Taux de présence'],...db.apprenants.map(a=>{const k=suiviA(a);return[a.nom,a.whatsapp,a.email,a.ville,STATUTS[a.statut],cours(a.coursId)?.nom,groupe(a.groupeId)?.nom,dateFr(a.inscription),a.total,paye(a),solde(a),k.p,k.l.length,k.t===null?'':k.t+' %']})];
+    const l=[['Nom','WhatsApp','Email','Ville','Statut','Cours','Groupe','Date','Prix ('+dev()+')','Payé','Reste','Date limite du solde','Séances présent','Séances notées','Taux de présence'],...db.apprenants.map(a=>{const k=suiviA(a);return[a.nom,a.whatsapp,a.email,a.ville,STATUTS[a.statut],cours(a.coursId)?.nom,groupe(a.groupeId)?.nom,dateFr(a.inscription),a.total,paye(a),solde(a),dateFr(echeance(a)),k.p,k.l.length,k.t===null?'':k.t+' %']})];
     telecharger(`albidaya-apprenants-${auj()}.csv`,'﻿'+l.map(x=>x.map(q).join(';')).join('\r\n'),'text/csv')});
   clic('#csvp',()=>{
     const l=[['Nom','WhatsApp','Source','Date','Statut','Prochaine relance','Relances faites','Payé ('+dev()+')','Notes'],...db.prospects.map(p=>[p.nom,p.whatsapp,p.source,dateFr(p.date),P_STATUTS[p.statut],dateFr(p.relance),p.nbRelances||0,payeProspect(p),p.notes])];

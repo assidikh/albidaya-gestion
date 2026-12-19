@@ -57,3 +57,4 @@ nav a{font-size:11px}
 .mt .cache{font-size:.62em;letter-spacing:4px;line-height:1.9}
 .badge.du{background:#ffefe3;color:#a8440a}
 .historique{max-height:220px;overflow-y:auto;margin:6px 0;border-top:1px solid var(--bord);padding-top:4px}
+.badge.rouge{background:#fde8e6;color:#b3261e;font-weight:700}
